@@ -1,0 +1,471 @@
+{
+ "generated": "2026-12-06T12:05:27.248111+00:00",
+ "synthetic": false,
+ "coins": 31,
+ "tradable": [
+  "ADA",
+  "ALGO",
+  "ARB",
+  "ATOM",
+  "AVAX",
+  "BCH",
+  "BTC",
+  "DOGE",
+  "DOT",
+  "ETC",
+  "ETH",
+  "FIL",
+  "HBAR",
+  "ICP",
+  "LINK",
+  "LTC",
+  "NEAR",
+  "OP",
+  "RENDER",
+  "SOL",
+  "STX",
+  "SUI",
+  "TAO",
+  "TRX",
+  "WLD",
+  "XLM",
+  "XRP",
+  "ZEC",
+  "ZK",
+  "ZRO"
+ ],
+ "period": [
+  "2019-06-07",
+  "2026-12-05"
+ ],
+ "candidates_tested": 2,
+ "promotion_rule": "challenger (rules + risk engine) replaces champion (rules alone) only if ALL hold: (1) full-period max drawdown at least 5 points lower; (2) full-period Calmar or Sharpe at least as high; (3) positive return in at least 3 of the 5 walk-forward folds; (4) full-period return still positive with costs x3. Written before the first run; 2 candidates tested.",
+ "risk_config": {
+  "mode": "paper",
+  "emergency_stop": false,
+  "risk_per_trade": 0.015,
+  "max_stop": 0.2,
+  "max_position": 0.25,
+  "max_positions": 6,
+  "max_cluster_exposure": 0.4,
+  "corr_limit": 0.8,
+  "daily_loss_limit": 0.03,
+  "weekly_loss_limit": 0.06,
+  "max_drawdown": 0.15,
+  "halt_days": 14,
+  "loss_streak": 4,
+  "streak_cooldown_days": 3,
+  "asset_cooldown_days": 3,
+  "max_spread_bps": 30.0,
+  "max_slip_bps": 25.0,
+  "data_max_age_hours": 30,
+  "min_data_coverage": 0.8,
+  "min_order_usd": 10.0,
+  "min_edge": 0.005,
+  "edge_min_trades": 20
+ },
+ "params": {
+  "watch_n": 8,
+  "max_pos": 6,
+  "slot": 4,
+  "vol_unit": 0.0075,
+  "init_atr": 2.5,
+  "trail_atr": 3.0,
+  "partial_r": 3.0,
+  "target2_r": 4.0,
+  "breakout_n": 20,
+  "resume": true,
+  "exit": "donchian",
+  "exit_low_n": 20,
+  "time_stop_days": 0,
+  "time_stop_r": 1.0,
+  "pyramid": false,
+  "pyramid_r": 1.0,
+  "ml": false,
+  "regime_band": 0.0,
+  "no_weekend_entry": false,
+  "vol_confirm": 1.5,
+  "dip": false,
+  "dip_budget": 0.25,
+  "dip_coins": "majors",
+  "dip_dd": 0.3,
+  "dip_stretch": 2.0,
+  "dip_days": 15
+ },
+ "caveats": [
+  "survivorship: the universe is today's listed permissible coins",
+  "the 2024-2026 'exam' was lived through before the rules were written: not a truly unseen holdout",
+  "spread and data-freshness gates are live-only and not simulated",
+  "the only truly unseen test is the live paper record from 2026-11-02"
+ ],
+ "challenger_curve_end": 57400.13412117836,
+ "champion": {
+  "full": {
+   "ret": 7.9505341997353,
+   "max_dd": 0.3827199037325453,
+   "cagr": 0.339605521410165,
+   "days": 2738,
+   "sharpe": 1.0472355599572112,
+   "sortino": 1.6163664146590275,
+   "calmar": 0.8873474258801294,
+   "exposure": 0.2586213200446692
+  },
+  "full_x3": {
+   "ret": 6.350563093462379,
+   "max_dd": 0.4074919334166386,
+   "cagr": 0.30487052877943266,
+   "days": 2738,
+   "sharpe": 0.9674582086196544,
+   "sortino": 1.4845705847123605,
+   "calmar": 0.7481633469973967,
+   "exposure": 0.25868356978896334
+  },
+  "folds": [
+   {
+    "start": "2019-06",
+    "end": "2020-12",
+    "ret": 1.0187211717137763,
+    "max_dd": 0.22834858963797422,
+    "trades": 52
+   },
+   {
+    "start": "2020-12",
+    "end": "2022-06",
+    "ret": 1.5555234232673194,
+    "max_dd": 0.20256102772989026,
+    "trades": 48
+   },
+   {
+    "start": "2022-06",
+    "end": "2023-12",
+    "ret": 0.06036394937332523,
+    "max_dd": 0.2999467114763015,
+    "trades": 61
+   },
+   {
+    "start": "2023-12",
+    "end": "2025-06",
+    "ret": 0.6010801840777527,
+    "max_dd": 0.2644715449505123,
+    "trades": 66
+   },
+   {
+    "start": "2025-06",
+    "end": "2026-12",
+    "ret": 0.23045239627938185,
+    "max_dd": 0.1842830213614184,
+    "trades": 49
+   }
+  ],
+  "trades": {
+   "trades": 266,
+   "win": 0.39097744360902253,
+   "avg_win": 0.3902325408626375,
+   "avg_loss": -0.12481086767004135,
+   "expectancy": 0.07655948754574286,
+   "profit_factor": 1.657607585448958,
+   "by_exit": {
+    "budget": {
+     "n": 88,
+     "mean": 0.09001874105997833
+    },
+    "stop": {
+     "n": 178,
+     "mean": 0.06990547457241297
+    }
+   },
+   "fees": 1680.0839417195232,
+   "slippage": 840.2571655772704,
+   "turnover_per_year": 8.658895169362166,
+   "rejected": {}
+  },
+  "regime_share": {
+   "bull": 0.5712198685171658,
+   "weak": 0.09715120525931337,
+   "bear": 0.25967859751643535,
+   "turn": 0.027757487216946677,
+   "early": 0.04419284149013879
+  },
+  "yearly": {
+   "2019": -0.02317556214154759,
+   "2020": 0.9981207829747041,
+   "2021": 1.4683209452004773,
+   "2022": -0.07673178962782212,
+   "2023": 0.2979326908117985,
+   "2024": 0.39146620317774583,
+   "2025": 0.0946944070524709,
+   "2026": -0.02934326331888204
+  }
+ },
+ "challenger": {
+  "full": {
+   "ret": 10.480026824235672,
+   "max_dd": 0.17735413273607525,
+   "cagr": 0.38483073248028443,
+   "days": 2738,
+   "sharpe": 1.3450245287192266,
+   "sortino": 2.421921826436333,
+   "calmar": 2.169843614825485,
+   "exposure": 0.17627220344661348
+  },
+  "full_x3": {
+   "ret": 9.257298527082249,
+   "max_dd": 0.19842228318368682,
+   "cagr": 0.3641813156978637,
+   "days": 2738,
+   "sharpe": 1.2892721196850654,
+   "sortino": 2.3093739332310594,
+   "calmar": 1.8353851687147842,
+   "exposure": 0.17635420043333017
+  },
+  "folds": [
+   {
+    "start": "2019-06",
+    "end": "2020-12",
+    "ret": 0.8631691908070163,
+    "max_dd": 0.12381641110787278,
+    "cagr": 0.5151526834315232,
+    "calmar": 4.160617149391496,
+    "trades": 41
+   },
+   {
+    "start": "2020-12",
+    "end": "2022-06",
+    "ret": 4.421574256201004,
+    "max_dd": 0.1656234215574489,
+    "cagr": 2.085356152166817,
+    "calmar": 12.590949592497584,
+    "trades": 25
+   },
+   {
+    "start": "2022-06",
+    "end": "2023-12",
+    "ret": 0.19326454933573056,
+    "max_dd": 0.17690964426960776,
+    "cagr": 0.12498350938086888,
+    "calmar": 0.7064821700189268,
+    "trades": 48
+   },
+   {
+    "start": "2023-12",
+    "end": "2025-06",
+    "ret": 0.6061571880908347,
+    "max_dd": 0.13399964772165218,
+    "cagr": 0.371389236830141,
+    "calmar": 2.771568755177634,
+    "trades": 45
+   },
+   {
+    "start": "2025-06",
+    "end": "2026-12",
+    "ret": 0.41984530350244076,
+    "max_dd": 0.10492229198079328,
+    "cagr": 0.26373604487541646,
+    "calmar": 2.5136321357113998,
+    "trades": 38
+   }
+  ],
+  "yearly": {
+   "2019": -0.02179084547544441,
+   "2020": 0.97871780152724,
+   "2021": 1.2859575526108946,
+   "2022": -0.051327079835839506,
+   "2023": 0.49828319126284204,
+   "2024": 0.29434832642774755,
+   "2025": 0.21821045172145892,
+   "2026": 0.11386705851134216
+  },
+  "trades": {
+   "trades": 187,
+   "win": 0.47593582887700536,
+   "avg_win": 0.45883589187150875,
+   "avg_loss": -0.10193148327382906,
+   "expectancy": 0.16495780222314987,
+   "profit_factor": 3.138724482384183,
+   "by_exit": {
+    "budget": {
+     "n": 32,
+     "mean": 0.12579212817303076
+    },
+    "risk_limit": {
+     "n": 9,
+     "mean": 1.2057564263803426
+    },
+    "stop": {
+     "n": 146,
+     "mean": 0.1093832402518422
+    }
+   },
+   "fees": 1022.54001066236,
+   "slippage": 511.40450731763906,
+   "turnover_per_year": 5.047378712065789,
+   "rejected": {
+    "stop_too_far": 197,
+    "correlated_exposure": 1,
+    "daily_loss_limit": 6,
+    "weekly_loss_limit": 6,
+    "asset_cooldown": 5,
+    "loss_streak_cooldown": 8
+   }
+  },
+  "regime_share": {
+   "bull": 0.5712198685171658,
+   "weak": 0.09715120525931337,
+   "bear": 0.25967859751643535,
+   "turn": 0.027757487216946677,
+   "early": 0.04419284149013879
+  },
+  "filter": null,
+  "adds": 0,
+  "dips": 0
+ },
+ "btc_hold": {
+  "ret": 4.3979760742707565,
+  "max_dd": 0.7662925431645935,
+  "cagr": 0.25221765723762446,
+  "days": 2738,
+  "sharpe": 0.6787890896946658,
+  "sortino": 0.9831481186765828,
+  "calmar": 0.3291401691004712,
+  "exposure": 1.0
+ },
+ "btc_dca": {
+  "ret": 0.7331217944748349,
+  "max_dd": 0.6475395270126666,
+  "cagr": 0.07611793491675778,
+  "days": 2738,
+  "sharpe": 0.38334072938334524,
+  "sortino": 0.5526054526336177,
+  "calmar": 0.11754948036595893,
+  "exposure": 0.633477348113453
+ },
+ "no_regime": {
+  "ret": 9.16832583517848,
+  "max_dd": 0.6088738448838948,
+  "cagr": 0.36259682143239513,
+  "days": 2738,
+  "sharpe": 0.9360735751873479,
+  "sortino": 1.402341117342743,
+  "calmar": 0.5955204423365207,
+  "exposure": 0.41567285251692887
+ },
+ "btc_yearly": {
+  "2019": -0.09840198583302118,
+  "2020": 3.016696639980002,
+  "2021": 0.5756654321656884,
+  "2022": -0.6533637591374326,
+  "2023": 1.5446359847743993,
+  "2024": 1.118084045672715,
+  "2025": -0.07340563065779804,
+  "2026": -0.5150925764168546
+ },
+ "promotion": {
+  "challenger": true,
+  "checks": [
+   true,
+   true,
+   true,
+   true
+  ]
+ },
+ "edge_by_regime": {
+  "bull": {
+   "n": 211,
+   "mean": 0.08692944954827189
+  },
+  "early": {
+   "n": 27,
+   "mean": 0.03423311373235949
+  },
+  "turn": {
+   "n": 28,
+   "mean": 0.039229134346733044
+  }
+ },
+ "full": {
+  "agent": {
+   "ret": 10.480026824235672,
+   "max_dd": 0.17735413273607525,
+   "cagr": 0.38483073248028443,
+   "days": 2738,
+   "sharpe": 1.3450245287192266,
+   "sortino": 2.421921826436333,
+   "calmar": 2.169843614825485,
+   "exposure": 0.17627220344661348
+  },
+  "agent_x3": {
+   "ret": 9.257298527082249,
+   "max_dd": 0.19842228318368682,
+   "cagr": 0.3641813156978637,
+   "days": 2738,
+   "sharpe": 1.2892721196850654,
+   "sortino": 2.3093739332310594,
+   "calmar": 1.8353851687147842,
+   "exposure": 0.17635420043333017
+  },
+  "no_regime": {
+   "ret": 9.16832583517848,
+   "max_dd": 0.6088738448838948,
+   "cagr": 0.36259682143239513,
+   "days": 2738,
+   "sharpe": 0.9360735751873479,
+   "sortino": 1.402341117342743,
+   "calmar": 0.5955204423365207,
+   "exposure": 0.41567285251692887
+  },
+  "btc_hold": {
+   "ret": 4.3979760742707565,
+   "max_dd": 0.7662925431645935,
+   "cagr": 0.25221765723762446,
+   "days": 2738,
+   "sharpe": 0.6787890896946658,
+   "sortino": 0.9831481186765828,
+   "calmar": 0.3291401691004712,
+   "exposure": 1.0
+  },
+  "btc_dca": {
+   "ret": 0.7331217944748349,
+   "max_dd": 0.6475395270126666,
+   "cagr": 0.07611793491675778,
+   "days": 2738,
+   "sharpe": 0.38334072938334524,
+   "sortino": 0.5526054526336177,
+   "calmar": 0.11754948036595893,
+   "exposure": 0.633477348113453
+  },
+  "trades": 187,
+  "win": 0.47593582887700536
+ },
+ "exam": {
+  "agent": {
+   "ret": 0.41984530350244076,
+   "max_dd": 0.10492229198079328,
+   "cagr": 0.26373604487541646,
+   "days": 547,
+   "sharpe": 1.3849449390970663,
+   "sortino": 2.3470940961385938,
+   "calmar": 2.5136321357113998,
+   "exposure": 0.1502405898356797
+  },
+  "btc_hold": {
+   "ret": -0.5869272759281854,
+   "max_dd": 0.654426323298829,
+   "cagr": -0.4458744172904673,
+   "days": 547,
+   "sharpe": -1.126537996958499,
+   "sortino": -1.4775138276067477,
+   "calmar": -0.6813210309800891,
+   "exposure": 1.0
+  },
+  "btc_dca": {
+   "ret": -0.47600256329579227,
+   "max_dd": 0.4923182897478524,
+   "cagr": -0.3504885753826287,
+   "days": 547,
+   "sharpe": -1.4786235496663414,
+   "sortino": -1.7960102708592225,
+   "calmar": -0.711914594036586,
+   "exposure": 0.4785931358481339
+  }
+ }
+}
