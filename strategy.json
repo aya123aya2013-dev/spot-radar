@@ -3,7 +3,7 @@
  "params": {
   "exit": "donchian",
   "exit_low_n": 20,
-  "partial_r": 0.0,
+  "partial_r": 3.0,
   "vol_confirm": 1.5
  },
  "history": [
@@ -32,6 +32,15 @@
    },
    "by": "research rule, research_G.json 2026-11-22",
    "evidence": "2019-05-24..2026-11-21: CAGR 38.9% -> 29.5%, max drawdown 24.2% -> 23.4%, Calmar 1.61 -> 1.26, costs x3 +528.2%"
+  },
+  {
+   "date": "2026-11-29",
+   "change": {
+    "partial_r": 3.0,
+    "risk_per_trade": 0.015
+   },
+   "by": "research rule, research_G.json 2026-11-29",
+   "evidence": "2019-05-31..2026-11-28: CAGR 29.4% -> 38.5%, max drawdown 23.4% -> 17.7%, Calmar 1.26 -> 2.17, costs x3 +925.7%"
   }
  ]
 }
