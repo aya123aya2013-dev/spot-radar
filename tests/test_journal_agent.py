@@ -70,7 +70,8 @@ def test_backtest_resumes_after_drawdown_halt():
     data = {c: market.klines(c, "1d", 1500) for c in ("BTC", "ETH", "SOL", "AVAX", "LINK", "DOGE")}
     days = [r[0] // agent.DAY for r in data["BTC"]]
     cfg = dict(agent.risk.load_control(), max_drawdown=0.02, halt_days=5)       # tiny limit: forces many halts
-    curve, trades, _, acc = agent.backtest_run(data, days[260], days[-1], risk_cfg=cfg, edge_table={})
+    curve, trades, _, acc = agent.backtest_run(data, days[260], days[-1], risk_cfg=cfg, edge_table={},
+                                               prm=dict(agent.DEFAULT_PARAMS))   # the original rules: the live params may trade too rarely on noise
     last_trade_day = max((days[260] + t["days"]) for t in trades) if trades else None
     vals = [p[1] for p in curve]
     late = vals[len(vals) * 3 // 4:]

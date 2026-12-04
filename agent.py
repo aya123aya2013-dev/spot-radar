@@ -72,7 +72,14 @@ DEFAULT_PARAMS = dict(
     regime_band=0.0,      # >0: while BTC is within this fraction of its EMA200, keep the previous side (no flip-flop)
     no_weekend_entry=False,  # True: no new entries executed on Saturday or Sunday (UTC)
     vol_confirm=0.0,      # >0: an entry needs the signal day's volume >= vol_confirm x its 20-day average
+    dip=False,            # True: a separate "buy the dip" sleeve that may buy deep, stretched drops (in any regime)
+    dip_budget=0.25,      # ... at most this share of the account in dip trades
+    dip_coins="majors",   # "majors" (BTC, ETH) or "all" (every permissible coin tradable on OKX)
+    dip_dd=0.30,          # ... the coin at least this far under its 1-year high
+    dip_stretch=2.0,      # ... and its close at least dip_stretch x ATR under its EMA20 (oversold)
+    dip_days=15,          # ... exit: close back above EMA20, the initial stop, or after dip_days days
 )
+DIP_MAJORS = ("BTC", "ETH")
 
 
 def load_params(path=STRATEGY_FILE):
@@ -259,11 +266,12 @@ def plan(snaps, positions, equity, values, force_budget=None, prm=None, entry_fi
     watch = [k for _, k in scored[:prm["watch_n"]]]
     score = {k: sc for sc, k in scored}
     exits = []
-    # stops and partials are handled by the caller on prices; here: budget discipline
-    held_val = sum(values.values())
+    is_dip = lambda k: positions[k].get("kind") == "dip"
+    # stops and partials are handled by the caller on prices; here: budget discipline (trend positions only)
+    held_val = sum(v for k, v in values.items() if k in positions and not is_dip(k))
     excess = held_val - budget * equity
     if excess > 0.05 * equity or budget == 0:
-        for k in sorted(positions, key=lambda x: score.get(x, -9)):
+        for k in sorted([x for x in positions if not is_dip(x)], key=lambda x: score.get(x, -9)):
             if held_val - budget * equity <= 0.01 * equity:
                 break
             exits.append((k, 1.0, "budget"))
@@ -293,8 +301,33 @@ def plan(snaps, positions, equity, values, force_budget=None, prm=None, entry_fi
             feats[k] = f
             room -= w * equity
             n_pos += 1
+    # ---- dip sleeve (optional): buy a deep, stretched drop; sell when the close is back above EMA20
+    dips = []
+    if prm.get("dip"):
+        for k in positions:
+            s = live.get(k)
+            if is_dip(k) and s and s["c"] > s["e20"]:
+                exits.append((k, 1.0, "dip_target"))
+        dip_val = sum(v for k, v in values.items() if k in positions and is_dip(k))
+        droom = prm["dip_budget"] * equity - dip_val
+        pool = DIP_MAJORS if prm.get("dip_coins", "majors") == "majors" else sorted(live)
+        cands = []
+        for k in pool:
+            s = live.get(k)
+            if not s or k in positions or (tradable is not None and k not in tradable) or not s["atr"] or not s["vol"]:
+                continue
+            if s["near_high"] <= -prm["dip_dd"] and s["c"] < s["e20"] - prm["dip_stretch"] * s["atr"]:
+                cands.append(((s["e20"] - s["c"]) / s["atr"], k))
+        if not weekend:
+            for _, k in sorted(cands, reverse=True):
+                s = live[k]
+                w = min(prm["dip_budget"] / 2, prm["vol_unit"] / s["vol"], droom / equity)
+                if w < 0.02:
+                    continue
+                dips.append((k, w, s["c"] - prm["init_atr"] * s["atr"]))
+                droom -= w * equity
     return dict(regime=reg, budget=budget, breadth=breadth, watch=watch, score={k: score[k] for k in watch}, exits=exits, entries=entries,
-                feats=feats, filtered=filtered, b63=b63,
+                dips=dips, feats=feats, filtered=filtered, b63=b63,
                 btc=dict(c=btc["c"], e50=btc["e50"], e200=btc["e200"]) if btc else None)
 
 
@@ -418,13 +451,18 @@ def backtest_run(data, start_day, end_day, force_budget=None, cost_mult=1.0, ris
         if prm["time_stop_days"]:
             for k in list(pos):
                 p = pos[k]
-                if nd in idx[k] and d - p["day"] >= prm["time_stop_days"] and not p["half"] and p["high"] < p["entry"] + prm["time_stop_r"] * p["r"]:
+                if p.get("kind") != "dip" and nd in idx[k] and d - p["day"] >= prm["time_stop_days"] and not p["half"] and p["high"] < p["entry"] + prm["time_stop_r"] * p["r"]:
                     sell(k, 1.0, inds[k]["o"][idx[k][nd]], "time")
+        if prm.get("dip"):
+            for k in list(pos):
+                if pos[k].get("kind") == "dip" and nd in idx[k] and d - pos[k]["day"] >= prm["dip_days"]:
+                    sell(k, 1.0, inds[k]["o"][idx[k][nd]], "dip_time")
         held_vals = {k: pos[k]["qty"] * px.get(k, pos[k]["entry"]) for k in pos}
         n_pos = len(pos)
 
-        def size(k, w, stop, n_count):
-            """Dollars for a new unit: the strategy's ask, or the risk engine's verdict.  0 = refused."""
+        def size(k, w, stop, n_count, dip=False):
+            """Dollars for a new unit: the strategy's ask, or the risk engine's verdict.  0 = refused.
+            dip: a dip-sleeve entry (its own budget on top of the regime's; the trend edge table does not apply)."""
             s = snaps[k]
             if not risk_cfg:
                 return min(cash, w * sat_equity)
@@ -432,7 +470,7 @@ def backtest_run(data, start_day, end_day, force_budget=None, cost_mult=1.0, ris
                 for r_ in reasons:
                     acc["rejected"][r_] = acc["rejected"].get(r_, 0) + 1
                 return 0.0
-            ok_edge, _, _ = risk.edge_eligible(risk_cfg, edge_at(edge_table, d), dec["regime"])
+            ok_edge, _, _ = (True, None, 0) if dip else risk.edge_eligible(risk_cfg, edge_at(edge_table, d), dec["regime"])
             if not ok_edge:
                 acc["rejected"]["insufficient_edge"] = acc["rejected"].get("insufficient_edge", 0) + 1
                 return 0.0
@@ -441,8 +479,8 @@ def backtest_run(data, start_day, end_day, force_budget=None, cost_mult=1.0, ris
                 j = idx[kk].get(d)
                 if j is not None and j >= 61:
                     rets[kk] = risk.returns(inds[kk]["c"][:j + 1])
-            ctx = dict(equity=sat_equity, cash=cash, budget=dec["budget"], held_values=held_vals, n_positions=n_count,
-                       rets=rets, cooldowns={c: (u + 1) * DAY for c, u in cooldown.items()}, now_ms=(d + 1) * DAY - 1)
+            ctx = dict(equity=sat_equity, cash=cash, budget=dec["budget"] + (prm["dip_budget"] if prm.get("dip") else 0.0), held_values=held_vals,
+                       n_positions=n_count, rets=rets, cooldowns={c: (u + 1) * DAY for c, u in cooldown.items()}, now_ms=(d + 1) * DAY - 1)
             usd, why_not = risk.size_entry(risk_cfg, dict(coin=k, price=s["c"], stop=stop, weight=w), ctx)
             if usd <= 0:
                 for r_ in why_not:
@@ -467,13 +505,31 @@ def backtest_run(data, start_day, end_day, force_budget=None, cost_mult=1.0, ris
                           half=False, day=nd, regime=dec["regime"], feat=dec["feats"].get(k))
             held_vals[k] = invest
             n_pos += 1
+        for k, w, stop in dec.get("dips", []):
+            if nd not in idx[k] or k in pos or (risk_cfg and halt_until >= d):
+                continue
+            s = snaps[k]
+            invest = size(k, w, stop, n_pos, dip=True)
+            if invest < 20:
+                continue
+            o = inds[k]["o"][idx[k][nd]]
+            cash -= invest
+            acc["fees"] += invest * fee
+            acc["slip"] += invest * slip
+            acc["traded"] += invest
+            st_ = o - prm["init_atr"] * s["atr"]
+            pos[k] = dict(qty=invest * (1 - fee) / (o * (1 + slip)), basis=invest, basis0=invest, entry=o, stop=st_, r=o - st_, high=o,
+                          half=False, day=nd, regime="dip", kind="dip", feat=None)
+            held_vals[k] = invest
+            n_pos += 1
+            acc["dips"] = acc.get("dips", 0) + 1
         # ---- pyramiding: one more unit once the position is pyramid_r x R up; the stop of the whole position rises to
         #      the new unit's initial stop (so the first unit is at least at break-even)
         if prm["pyramid"] and dec["budget"] > 0 and not (risk_cfg and halt_until >= d):
             room = dec["budget"] * sat_equity - sum(held_vals.values())
             for k in list(pos):
                 p, s = pos[k], snaps.get(k)
-                if p.get("added") or p["day"] >= nd or not s or nd not in idx[k] or not s["vol"] or not s["atr"]:
+                if p.get("added") or p.get("kind") == "dip" or p["day"] >= nd or not s or nd not in idx[k] or not s["vol"] or not s["atr"]:
                     continue
                 if s["c"] < p["entry"] + prm["pyramid_r"] * p["r"] or room < 0.02 * sat_equity:
                     continue
@@ -499,7 +555,9 @@ def backtest_run(data, start_day, end_day, force_budget=None, cost_mult=1.0, ris
             j = idx[k][nd]
             p, ind = pos[k], inds[k]
             if ind["l"][j] <= p["stop"]:
-                sell(k, 1.0, min(p["stop"], ind["o"][j]), "stop")
+                sell(k, 1.0, min(p["stop"], ind["o"][j]), "dip_stop" if p.get("kind") == "dip" else "stop")
+                continue
+            if p.get("kind") == "dip":                     # dip trades: fixed stop, no partial, no trailing
                 continue
             if part_r > 0 and not p["half"] and ind["h"][j] >= p["entry"] + part_r * p["r"]:
                 sell(k, 0.5, max(p["entry"] + part_r * p["r"], ind["o"][j]), "partial")
@@ -684,7 +742,8 @@ class Lab:
         res = dict(full=cs, full_x3=curve_stats(c3), folds=fr, yearly=yearly(c),
                    trades=trade_stats(tr, acc, sum(p[1] for p in c) / len(c), max(0.1, cs["days"] / 365.25)),
                    regime_share={k: len(v) / max(1, sum(len(x) for x in rd.values())) for k, v in rd.items()},
-                   filter=dict(seen=f_full.seen, kept=f_full.kept, models=len(models)) if f_full else None, adds=acc["adds"])
+                   filter=dict(seen=f_full.seen, kept=f_full.kept, models=len(models)) if f_full else None, adds=acc["adds"],
+                   dips=acc.get("dips", 0))
         return res, c
 
 
@@ -771,7 +830,7 @@ RESEARCH_RULE = (
 CANDIDATES_FILE = os.path.join(HERE, "candidates.json")
 RISK_KEYS = {"max_positions"}            # the only risk-engine limit a candidate may change (risk per trade: stage 2)
 NEIGHBOUR_STEP = dict(breakout_n=10, trail_atr=0.5, partial_r=1.0, init_atr=0.5, exit_low_n=5, time_stop_days=10, time_stop_r=0.5,
-                      watch_n=2, pyramid_r=0.5)
+                      watch_n=2, pyramid_r=0.5, dip_dd=0.05, dip_stretch=0.5, dip_days=5)
 
 
 def monte_carlo(curve, paths=2000, horizon=1095, block=20, seed=7):
@@ -815,7 +874,8 @@ def research():
     base_prm, base_cfg = dict(PARAMS), risk.load_control()
     compact = lambda r: dict(full={k: r["full"].get(k) for k in ("ret", "cagr", "max_dd", "sharpe", "calmar", "exposure")},
                              x3=r["full_x3"]["ret"], folds=r["folds"], trades=r["trades"]["trades"], win=r["trades"]["win"],
-                             profit_factor=r["trades"]["profit_factor"], yearly=r["yearly"], filter=r.get("filter"), adds=r.get("adds"))
+                             profit_factor=r["trades"]["profit_factor"], yearly=r["yearly"], filter=r.get("filter"), adds=r.get("adds"),
+                             dips=r.get("dips"), by_exit=r["trades"].get("by_exit"))
 
     def checks(r, ref):
         wins = sum(1 for f, g in zip(r["folds"], ref["folds"]) if (f["calmar"] if f["calmar"] is not None else -9) > (g["calmar"] if g["calmar"] is not None else -9))
@@ -1066,7 +1126,7 @@ def resting_orders(pos, start_ms, now_ms, bars, sell):
                 sell(c, 1.0, min(p["stop"], o), "stop", at)
                 break
             t1 = p["entry"] + PARTIAL_R * p["r"]
-            if PARTIAL_R > 0 and not p["half"] and h >= t1:
+            if PARTIAL_R > 0 and not p["half"] and p.get("kind") != "dip" and h >= t1:
                 sell(c, 0.5, max(t1, o), "partial", at)
                 p["half"], p["stop"] = True, max(p["stop"], p["entry"])
 
@@ -1127,7 +1187,7 @@ def cycle():
         if px <= p["stop"]:
             sell(c, 1.0, px, "stop")
             continue
-        if PARTIAL_R > 0 and not p["half"] and px >= p["entry"] + PARTIAL_R * p["r"]:
+        if PARTIAL_R > 0 and not p["half"] and p.get("kind") != "dip" and px >= p["entry"] + PARTIAL_R * p["r"]:
             sell(c, 0.5, px, "partial")
             p["half"], p["stop"] = True, max(p["stop"], p["entry"])
         if c not in _OK and c in st["pos"]:                   # ruling changed or no longer permissible: close it
@@ -1182,8 +1242,8 @@ def cycle():
             coverage = len(data) / len(COINS)
             inds = {k: indicators(v) for k, v in data.items()}
             snaps = {k: snap(ind, len(ind["c"]) - 1, PARAMS["breakout_n"]) for k, ind in inds.items()}
-            for k in st["pos"]:                                  # trailing stop on the daily close
-                if k in inds:
+            for k in st["pos"]:                                  # trailing stop on the daily close (dip trades keep their stop)
+                if k in inds and st["pos"][k].get("kind") != "dip":
                     ind, p = inds[k], st["pos"][k]
                     p["high"] = max(p["high"], ind["c"][-1])
                     if PARAMS["exit"] == "donchian":
@@ -1215,11 +1275,18 @@ def cycle():
             for k, frac, why in dec["exits"]:
                 if k in st["pos"]:
                     sell(k, frac, price.get(k, st["pos"][k]["entry"]), why)
-                    actions.append(f"بيع {k} لأن الميزانية انخفضت إلى {dec['budget']*100:.0f}%")
+                    actions.append(f"بيع {k}: صفقة القاع حققت هدفها (عاد السعر فوق متوسط 20 يوماً)" if why == "dip_target"
+                                   else f"بيع {k} لأن الميزانية انخفضت إلى {dec['budget']*100:.0f}%")
+            if PARAMS["dip"]:                                    # dip trades that did not bounce in time
+                for k in list(st["pos"]):
+                    p = st["pos"][k]
+                    if p.get("kind") == "dip" and (now_ms - p["entry_ms"]) / DAY >= PARAMS["dip_days"]:
+                        sell(k, 1.0, price.get(k, p["entry"]), "dip_time")
+                        actions.append(f"بيع {k}: صفقة القاع لم ترتد خلال {PARAMS['dip_days']} يوماً")
             if PARAMS["time_stop_days"]:                         # a position that went nowhere for too long
                 for k in list(st["pos"]):
                     p = st["pos"][k]
-                    if (now_ms - p["entry_ms"]) / DAY >= PARAMS["time_stop_days"] and not p["half"] and p["high"] < p["entry"] + PARAMS["time_stop_r"] * p["r"]:
+                    if p.get("kind") != "dip" and (now_ms - p["entry_ms"]) / DAY >= PARAMS["time_stop_days"] and not p["half"] and p["high"] < p["entry"] + PARAMS["time_stop_r"] * p["r"]:
                         sell(k, 1.0, price.get(k, p["entry"]), "time")
                         actions.append(f"بيع {k}: {PARAMS['time_stop_days']} يوماً بلا ربح يساوي المخاطرة")
             proposed = {k for k, _, _ in dec["entries"]}
@@ -1230,13 +1297,15 @@ def cycle():
                     rejected.append(dict(coin=k, reasons=["no_entry_signal"]))
             held_vals = {k: st["pos"][k]["qty"] * price.get(k, st["pos"][k]["entry"]) for k in st["pos"]}
             rets = {k: risk.returns(inds[k]["c"]) for k in set(proposed) | set(st["pos"]) if k in inds and len(inds[k]["c"]) > 61}
-            for k, w, _ in dec["entries"]:
+            for k, w, _, is_dip in [e + (False,) for e in dec["entries"]] + [e + (True,) for e in dec.get("dips", [])]:
+                if k in st["pos"]:
+                    continue
                 feats = dict(c=snaps[k]["c"], e20=snaps[k]["e20"], e50=snaps[k]["e50"], atr=snaps[k]["atr"], vol=snaps[k]["vol"],
                              ret63=snaps[k]["ret63"], near_high=snaps[k]["near_high"], breakout=snaps[k]["breakout"], score=dec["score"].get(k))
                 if not allow:
                     rejected.append(dict(coin=k, reasons=gate_reasons, weight=w, features=feats))
                     continue
-                if not edge_ok:
+                if not edge_ok and not is_dip:
                     rejected.append(dict(coin=k, reasons=["insufficient_edge"], weight=w, features=feats, edge=edge_mean, edge_n=edge_n))
                     continue
                 rule = rules.get(k)
@@ -1254,8 +1323,8 @@ def cycle():
                 slip = measured_slip(k)
                 cand = dict(coin=k, price=px * (1 + slip), stop=stop, weight=w, spread_bps=spread_bps, slip_bps=slip_bps,
                             min_qty=rule["min"], lot=rule["lot"])
-                ctx = dict(equity=equity, cash=st["cash"], budget=dec["budget"], held_values=held_vals, n_positions=len(st["pos"]),
-                           rets=rets, cooldowns=st["cooldown"], now_ms=now_ms)
+                ctx = dict(equity=equity, cash=st["cash"], budget=dec["budget"] + (PARAMS["dip_budget"] if PARAMS["dip"] else 0.0),
+                           held_values=held_vals, n_positions=len(st["pos"]), rets=rets, cooldowns=st["cooldown"], now_ms=now_ms)
                 usd, why_not = risk.size_entry(cfg, cand, ctx)
                 if usd <= 0:
                     rejected.append(dict(coin=k, reasons=why_not, weight=w, features=feats, stop_pct=1 - stop / px))
@@ -1273,17 +1342,19 @@ def cycle():
                 st["cash"] -= invest
                 pos_id = f"G-{k}-{stamp.replace(' ', 'T')}"
                 st["pos"][k] = dict(qty=qty, basis=invest, entry=px, stop=stop, r=px - stop, slip=slip, pos_id=pos_id,
-                                    high=px, half=False, entry_ms=now_ms, regime=dec["regime"])
+                                    high=px, half=False, entry_ms=now_ms, regime=dec["regime"], kind="dip" if is_dip else "trend")
                 held_vals[k] = invest
                 risk_usd = invest * (1 - stop / px)
                 st["trades"].append(dict(time=stamp, coin=k, side="BUY", price=px, weight=invest / equity, asked_weight=w, regime=dec["regime"],
-                                         usd=round(invest, 2), qty=qty, stop=stop, t1=(px + PARTIAL_R * (px - stop)) if PARTIAL_R > 0 else None, t2=px + TARGET2_R * (px - stop),
+                                         usd=round(invest, 2), qty=qty, stop=stop, kind="dip" if is_dip else "trend",
+                                         t1=(px + PARTIAL_R * (px - stop)) if PARTIAL_R > 0 and not is_dip else None, t2=px + TARGET2_R * (px - stop),
                                          fee_usd=round(invest * FEE, 4), slip_usd=round(qty * px * slip, 4), risk_usd=round(risk_usd, 2), pos_id=pos_id))
                 jrec.append(dict(t=stamp, type="entry", coin=k, regime=dec["regime"], budget=dec["budget"], price=px, stop=stop, usd=round(invest, 2),
-                                 asked_weight=w, risk_usd=round(risk_usd, 2), features=feats, edge=edge_mean, edge_n=edge_n, pos_id=pos_id,
+                                 asked_weight=w, risk_usd=round(risk_usd, 2), features=feats, kind="dip" if is_dip else "trend", edge=edge_mean, edge_n=edge_n, pos_id=pos_id,
                                  approved_by="risk_engine", mode=cfg["mode"]))
                 actions.append(f"شراء {k} بـ ${invest:,.0f} ({invest/equity*100:.1f}% من الحساب، مخاطرة ${risk_usd:,.0f} حتى الوقف، "
-                               f"{(BRK_TXT if snaps[k]['breakout'] else 'عودة فوق المتوسط 20 بعد تصحيح')})")
+                               + ("شراء قاع: هبوط حاد بعيد تحت متوسط 20 يوماً، البيع عند العودة فوقه" if is_dip else
+                                  (BRK_TXT if snaps[k]['breakout'] else 'عودة فوق المتوسط 20 بعد تصحيح')) + ")")
                 orders.append(shadow_order(k, px, invest / equity, stop, rule))
                 print(f"  G BUY {k} ${invest:,.2f} @ {px:g} stop {stop:g}")
             # ---- pyramiding (if adopted): one more unit on a position pyramid_r x R in profit, sized and approved by the
@@ -1292,7 +1363,7 @@ def cycle():
                 for k in list(st["pos"]):
                     p, s_ = st["pos"][k], snaps.get(k)
                     rule = rules.get(k)
-                    if p.get("added") or not s_ or not rule or p["entry_ms"] >= now_ms - DAY or not s_["atr"] or not s_["vol"]:
+                    if p.get("added") or p.get("kind") == "dip" or not s_ or not rule or p["entry_ms"] >= now_ms - DAY or not s_["atr"] or not s_["vol"]:
                         continue
                     px = price.get(k, s_["c"])
                     if px < p["entry"] + PARAMS["pyramid_r"] * p["r"]:
@@ -1322,7 +1393,7 @@ def cycle():
                     jrec.append(dict(t=stamp, type="add", coin=k, price=px, usd=round(invest, 2), stop=p["stop"], pos_id=p.get("pos_id"),
                                      approved_by="risk_engine", mode=cfg["mode"]))
                     actions.append(f"زيادة {k} بـ ${invest:,.0f}: الصفقة رابحة بقدر المخاطرة، والوقف ارتفع إلى {p['stop']:.6g}")
-            if not dec["entries"] and dec["budget"] == 0:
+            if not dec["entries"] and not dec.get("dips") and dec["budget"] == 0:
                 actions.append("لا دخول: الميزانية صفر في هذه الحالة، والنقد هو القرار")
             for r_ in rejected:
                 jrec.append(dict(t=stamp, type="rejected", regime=dec["regime"], budget=dec["budget"], **r_))
@@ -1353,11 +1424,12 @@ def cycle():
     for t in st["trades"]:                                          # older buys: record the dollars from the open position
         if t["side"] == "BUY" and "usd" not in t and t["coin"] in st["pos"]:
             t["usd"], t["qty"] = round(st["pos"][t["coin"]]["basis"], 2), st["pos"][t["coin"]]["qty"]
-    st["holdings"] = {k: dict(qty=p["qty"], basis=round(p["basis"], 2), t1=(p["entry"] + PARTIAL_R * p["r"]) if PARTIAL_R > 0 else None,
+    _t1 = lambda p: (p["entry"] + PARTIAL_R * p["r"]) if PARTIAL_R > 0 and p.get("kind") != "dip" else None
+    st["holdings"] = {k: dict(qty=p["qty"], basis=round(p["basis"], 2), t1=_t1(p), kind=p.get("kind", "trend"),
                               t2=p["entry"] + TARGET2_R * p["r"], added=p.get("added", False),
                               half_taken=p["half"], pnl_usd=round(p["qty"] * price.get(k, p["entry"]) * (1 - FEE) - p["basis"], 2),
                               risk_usd=round(p["qty"] * max(0.0, price.get(k, p["entry"]) - p["stop"]), 2),
-                              value=p["qty"] * price.get(k, p["entry"]), entry=p["entry"], sl=p["stop"], tp=(p["entry"] + PARTIAL_R * p["r"]) if PARTIAL_R > 0 else None,
+                              value=p["qty"] * price.get(k, p["entry"]), entry=p["entry"], sl=p["stop"], tp=_t1(p),
                               pnl=price.get(k, p["entry"]) / p["entry"] - 1, signal=p.get("regime", ""), protected=p["stop"] >= p["entry"]) for k, p in st["pos"].items()}
     sells = [t for t in st["trades"] if t["side"] == "SELL"]
     st["stats"] = dict(trades=len(sells), gate_trades=20, gate=f"مغلقة {len(sells)} · الحكم بعد 3 أشهر مقابل الاحتفاظ بـBTC والشراء الدوري")

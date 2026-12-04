@@ -132,6 +132,28 @@ def test_volume_confirmation():
     got = [e[0] for e in d["entries"]]
     assert "AAA" in got and "CCC" not in got
 
+def test_dip_sleeve_buys_a_stretched_drop_and_survives_a_zero_budget():
+    crash = dict(c=60.0, e20=80.0, e50=90.0, e200=100.0, atr=5.0, vol=0.04, ret63=-0.4, near_high=-0.45, breakout=False,
+                 resume=False, low=58.0, high=62.0)
+    sn = {"BTC": crash, "ETH": dict(crash, c=78.0, near_high=-0.2)}    # ETH: not stretched, not deep enough
+    off = agent.plan(sn, {}, 5000, {}, prm=dict(agent.DEFAULT_PARAMS))
+    on = agent.plan(sn, {}, 5000, {}, prm=dict(agent.DEFAULT_PARAMS, dip=True))
+    assert off["regime"] == "bear" and off["budget"] == 0 and not off["dips"]
+    assert [d[0] for d in on["dips"]] == ["BTC"] and on["dips"][0][1] <= 0.125
+    held = {"BTC": dict(kind="dip"), "SOL": dict(kind="trend")}
+    d = agent.plan(sn, held, 5000, {"BTC": 500, "SOL": 500}, prm=dict(agent.DEFAULT_PARAMS, dip=True))
+    assert ("SOL", 1.0, "budget") in d["exits"] and not any(e[0] == "BTC" for e in d["exits"])
+    back = dict(sn, BTC=dict(crash, c=85.0))                            # back above EMA20: target reached
+    d = agent.plan(back, {"BTC": dict(kind="dip")}, 5000, {"BTC": 500}, prm=dict(agent.DEFAULT_PARAMS, dip=True))
+    assert ("BTC", 1.0, "dip_target") in d["exits"]
+
+
+def test_dip_backtest_runs():
+    _, tr, _, acc = _run(dip=True, dip_coins="all", dip_dd=0.1, dip_stretch=1.0)
+    assert acc.get("dips", 0) > 0 and any(t["why"].startswith("dip_") for t in tr)
+    assert all(t["regime"] == "dip" for t in tr if t["why"] in ("dip_target", "dip_time", "dip_stop"))
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:
