@@ -159,7 +159,9 @@
    },
    "added": "2026-12-04",
    "source": "طلب المالك 4 ديسمبر: الشراء عند القاع بدل انتظار الصعود",
-   "status": "active"
+   "status": "retired",
+   "retired": "2026-12-04",
+   "verdict": "2019-2026: CAGR 38.5% -> 35.6%, drawdown 17.7% -> 20.1%, Calmar 2.17 -> 1.77. Dip trades: 9 targets avg +11.1%, 15 stops avg -12.8%, 10 time exits avg -1.8%: net losing. Also loses on synthetic noise."
   },
   {
    "id": "dip_all",
@@ -173,7 +175,9 @@
    },
    "added": "2026-12-04",
    "source": "طلب المالك 4 ديسمبر: الشراء عند القاع بدل انتظار الصعود",
-   "status": "active"
+   "status": "retired",
+   "retired": "2026-12-04",
+   "verdict": "2019-2026: CAGR 38.5% -> 35.6%, drawdown 17.7% -> 29.9% (over the owner's 25% line), Calmar 1.19. 40 targets avg +10.4%, 33 stops avg -14.6%, 30 time exits avg -2.6%. Loses 44% on synthetic noise."
   }
  ]
 }
